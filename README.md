@@ -31,7 +31,7 @@ decompose → retrieve → grade ─┬─ ≥2 relevant chunks ─────�
 |---|---|
 | `decompose` | LLM splits the question into 2–3 sub-questions, using conversation history for follow-ups |
 | `retrieve` | Hybrid search per sub-question: pgvector cosine + Postgres full-text search (top 10 each), fused with Reciprocal Rank Fusion (k=60), top 6 kept |
-| `grade` | Cross-encoder (`ms-marco-MiniLM-L-6-v2`) scores each chunk against the question; chunks scoring below −1.0 are dropped |
+| `grade` | Cross-encoder (`mmarco-mMiniLMv2-L12-H384-v1`, multilingual) scores each chunk against the question; chunks scoring below −1.0 are dropped |
 | `augment` | On retry, LLM rewrites sub-questions with broader domain vocabulary before retrieving again (max one retry) |
 | `reason` | LLM answers from the numbered graded chunks |
 | `format` | Lists the passages behind each `[n]` (section, source page, link to the passage) |
@@ -153,7 +153,7 @@ Set in `.env` (see `.env.example`):
 | `LANGCHAIN_TRACING_V2`, `LANGCHAIN_API_KEY`, `LANGCHAIN_PROJECT` | no | LangSmith tracing |
 | `LLM_BASE_URL`, `LLM_API_KEY` | no | OpenAI-compatible endpoint, default local Ollama (no key) |
 | `LLM_TIMEOUT`, `REQUEST_TIMEOUT` | no | Seconds per LLM attempt (default 180) and per /ask run (default 600) |
-| `EVAL_JUDGE_BASE_URL`, `EVAL_JUDGE_API_KEY`, `EVAL_JUDGE_MODEL` | no | The judge for evals and nightly scoring: any OpenAI-compatible endpoint, a different model from `LLM_MODEL` |
+| `EVAL_JUDGE_BASE_URL`, `EVAL_JUDGE_API_KEY`, `EVAL_JUDGE_MODEL`, `EVAL_JUDGE_RPM`, `EVAL_JUDGE_PROVIDER` | no | The judge for evals and nightly scoring: any OpenAI-compatible endpoint, a different model from `LLM_MODEL`; `EVAL_JUDGE_RPM` calls/min (default 4, for a free tier); `EVAL_JUDGE_PROVIDER` pins one OpenRouter host |
 | `EMBEDDER` | no | Encoder search uses (`agent/embed.py` `ENCODERS`), default `BAAI/bge-small-en-v1.5` |
 | `SHADOW_EMBEDDERS` | no | JSON list of extra encoders ingestion also writes, e.g. `'["intfloat/multilingual-e5-small"]'` |
 
@@ -179,6 +179,8 @@ ollama create web-rag-llm -f llm/Modelfile           # pulls the base model (~4.
 
 `LLM_MODEL=web-rag-llm` in `.env` is all it needs. To change the model, edit `FROM` in `llm/Modelfile` and run `ollama create` again. Any other OpenAI-compatible endpoint works through `LLM_BASE_URL` and `LLM_API_KEY`.
 
+More local models (e.g. the tuned `web-rag-llm-ft`, `tuning/README.md`) go in `LLM_EXTRA_MODELS`; the Chat page can then pick them. On a 16 GB Mac keep one model in memory at a time, so switching unloads the other first: `launchctl setenv OLLAMA_MAX_LOADED_MODELS 1 && brew services restart ollama` (reset by a reboot).
+
 Expect answers in tens of seconds on an M1 laptop. The service log is `$(brew --prefix)/var/log/ollama.log`; a "truncating input prompt" line there means `num_ctx` is too small.
 
 ## Testing
@@ -189,7 +191,7 @@ Integration tests run against a live API with content already ingested:
 uv run pytest tests/ -v
 ```
 
-LLM-as-judge evaluation (the judge at `EVAL_JUDGE_BASE_URL`; a free tier's token limits apply):
+LLM-as-judge evaluation (the judge at `EVAL_JUDGE_BASE_URL`, paced at `EVAL_JUDGE_RPM` calls/min):
 
 ```bash
 uv run python tests/eval/run_eval.py

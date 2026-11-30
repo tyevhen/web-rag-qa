@@ -26,10 +26,19 @@
 !/services/
 !/worker/
 !/tests/
+!/tuning/
+!/sources/
 
 # Docs: only README.md at the root is tracked
 *.md
 !/README.md
+!/sources/**/*.md
+!/tuning/*.md
+
+# Downloaded originals of the sources (third-party works)
+/sources/**/*.pdf
+/sources/**/*.txt
+/sources/**/*.png
 
 # Not applied by the migration runner (reads /migrations only)
 /db/migrations/
@@ -41,6 +50,9 @@ __pycache__/
 # Eval output
 /tests/eval/results.json
 /tests/eval/results/
+
+# Generated training data
+/tuning/data/
 
 # OS
 .DS_Store

@@ -56,12 +56,14 @@ async def _ablation(repo: DocumentRepository, row: GoldenRow) -> dict[str, list[
     }
 
 
-async def _run_one(graph: CompiledStateGraph, repo: DocumentRepository, row: GoldenRow) -> RunResult:
+async def _run_one(graph: CompiledStateGraph, repo: DocumentRepository, row: GoldenRow,
+                   models: dict[str, str] | None = None) -> RunResult:
     t0, serving = time.monotonic(), ServingStats()
     state: dict[str, Any] = {}
     first_pass: list[Chunk] | None = None
     # Stream to also capture the first retrieval: after a retry the final one includes the augmenter's rewrites
-    async for item in graph.astream(_initial_state(row), {"callbacks": [serving]}, stream_mode=["updates", "values"]):
+    async for item in graph.astream(_initial_state(row), {"callbacks": [serving], "configurable": {"models": models or {}}},
+                                   stream_mode=["updates", "values"]):
         mode, chunk = cast(tuple[str, dict[str, Any]], item)
         if mode == "values":
             state = chunk
@@ -88,13 +90,15 @@ async def _run_one(graph: CompiledStateGraph, repo: DocumentRepository, row: Gol
     )
 
 
-async def run_all(graph: CompiledStateGraph, repo: DocumentRepository, rows: list[GoldenRow]) -> list[RunResult]:
+async def run_all(graph: CompiledStateGraph, repo: DocumentRepository, rows: list[GoldenRow],
+                  models: dict[str, str] | None = None) -> list[RunResult]:
+    """`models`: node -> model for the nodes that don't use LLM_MODEL (see agent.nodes._llm.get_llm)."""
     # Sequential on purpose: the generator LLM is rate-limited
     results: list[RunResult] = []
     for i, row in enumerate(rows, 1):
         log.info("[%d/%d] %s: %.70s", i, len(rows), row.category, row.question)
         try:
-            results.append(await _run_one(graph, repo, row))
+            results.append(await _run_one(graph, repo, row, models))
         except Exception as exc:
             log.exception("run failed for %r", row.question)
             results.append(RunResult(row=row, error=f"{type(exc).__name__}: {exc}"))

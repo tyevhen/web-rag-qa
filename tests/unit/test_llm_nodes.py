@@ -1,9 +1,10 @@
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 
 import pytest
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableLambda
+from langgraph.graph import START, StateGraph
 
 from agent.config import TopicConfig
 from agent.nodes import _llm, reasoner
@@ -80,3 +81,36 @@ def test_run_config_picks_the_model_only_for_that_run(monkeypatch):
 
     assert RunnableLambda(pick).invoke(None, config={"configurable": {"model": "other"}}) == ("other", "http://other/v1")
     assert _llm.get_llm().model_name == "app-model"
+
+
+def test_models_lists_the_app_model_then_extra_local_ones_then_the_judge(monkeypatch):
+    s = _llm.get_settings()
+    for field, value in {"llm_model": "app", "llm_base_url": "http://local/v1", "llm_extra_models": ["app-ft"],
+                         "eval_judge_base_url": "http://judge/v1", "eval_judge_model": "judge"}.items():
+        monkeypatch.setattr(s, field, value)
+    assert _llm.models() == {"app": "http://local/v1", "app-ft": "http://local/v1", "judge": "http://judge/v1"}
+
+
+class _Empty(TypedDict, total=False):
+    x: int
+
+
+def test_run_config_picks_a_model_per_node(monkeypatch):
+    monkeypatch.setattr(_llm, "models", lambda: {"app": "http://app/v1"})
+    monkeypatch.setattr(_llm.get_settings(), "llm_model", "app")
+    seen: dict[str, str] = {}
+
+    def node(name: str):
+        def run(state: _Empty) -> dict[str, Any]:
+            seen[name] = _llm.get_llm().model_name
+            return {}
+        return run
+
+    g = StateGraph(_Empty)
+    g.add_node("screen", node("screen"))
+    g.add_node("reason", node("reason"))
+    g.add_edge(START, "screen")
+    g.add_edge("screen", "reason")
+    g.compile().invoke({}, {"configurable": {"model": "picked", "models": {"reason": "tuned"}}})
+
+    assert seen == {"screen": "picked", "reason": "tuned"}
