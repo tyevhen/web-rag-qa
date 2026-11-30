@@ -59,11 +59,12 @@ ROOT="/Volumes/ADATA SD700/web-rag-tuning"
      llama-quantize "$ROOT/$m-bf16.gguf" "$ROOT/$m-q4_k_m.gguf" Q4_K_M
    done
    ```
-6. Register both in Ollama (each copies ~4.7 GB to the internal disk) and check the chat template came along:
+6. Register it in Ollama (copies ~4.7 GB to the internal disk; `FROM` is `fused-q4_k_m.gguf` in the repo root). The
+   GGUF brings the HF Jinja chat template, which Ollama doesn't render, so `tuning/Modelfile` pins the base model's:
    ```bash
    ollama create web-rag-llm-ft -f tuning/Modelfile
-   sed 's/fused-q4_k_m/fused4-q4_k_m/' tuning/Modelfile > "$ROOT/Modelfile.ft4" && ollama create web-rag-llm-ft4 -f "$ROOT/Modelfile.ft4"
-   ollama show web-rag-llm-ft --modelfile | grep -A3 TEMPLATE
+   diff <(ollama show web-rag-llm --template) <(ollama show web-rag-llm-ft --template) && echo same
    ```
-7. Compare: judged `run_eval` on `golden.jsonl` and `golden_et.jsonl` with `LLM_MODEL` set to `web-rag-llm-ft`, then
-   `web-rag-llm-ft4`, against the current `web-rag-llm` runs in the dashboard's Compare models page.
+   For a `fused4` merge, the same with `FROM` changed, as `web-rag-llm-ft4`.
+7. Compare: judged `run_eval` on `golden.jsonl` and `golden_et.jsonl` with `--model reason=web-rag-llm-ft` (the tuned
+   model writes only the answers; with `LLM_MODEL` it would also run the policy check and the search queries it wasn't trained on), against the current `web-rag-llm` runs in the dashboard's Compare models page.
