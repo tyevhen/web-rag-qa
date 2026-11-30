@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     # Any OpenAI-compatible endpoint for the app LLM; local Ollama by default, which needs no key
     llm_base_url: str = "http://localhost:11434/v1"
     llm_api_key: SecretStr | None = None
+    # More models at llm_base_url a request may pick (JSON list), e.g. ["web-rag-llm-ft"], the tuned generator
+    llm_extra_models: list[str] = []
     # Seconds per LLM attempt; a local 7B model on a laptop needs ~180 for the reasoner prompt
     llm_timeout: float = 180
     # Seconds for a whole /ask run, all LLM attempts included

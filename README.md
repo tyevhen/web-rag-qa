@@ -179,6 +179,8 @@ ollama create web-rag-llm -f llm/Modelfile           # pulls the base model (~4.
 
 `LLM_MODEL=web-rag-llm` in `.env` is all it needs. To change the model, edit `FROM` in `llm/Modelfile` and run `ollama create` again. Any other OpenAI-compatible endpoint works through `LLM_BASE_URL` and `LLM_API_KEY`.
 
+More local models (e.g. the tuned `web-rag-llm-ft`, `tuning/README.md`) go in `LLM_EXTRA_MODELS`; the Chat page can then pick them. On a 16 GB Mac keep one model in memory at a time, so switching unloads the other first: `launchctl setenv OLLAMA_MAX_LOADED_MODELS 1 && brew services restart ollama` (reset by a reboot).
+
 Expect answers in tens of seconds on an M1 laptop. The service log is `$(brew --prefix)/var/log/ollama.log`; a "truncating input prompt" line there means `num_ctx` is too small.
 
 ## Testing

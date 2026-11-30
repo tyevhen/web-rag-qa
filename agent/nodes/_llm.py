@@ -17,19 +17,23 @@ _LIST_MARKER = re.compile(r"^\s*(?:\d+[.)]|[-*•])\s+")
 
 
 def models() -> dict[str, str]:
-    """The models a request may pick, as model -> base URL: the app's own (first, the default), and the judge's."""
+    """The models a request may pick, as model -> base URL: the app's own (first, the default), the extra ones
+    on the same endpoint, and the judge's."""
     s = get_settings()
-    picks = {s.llm_model: s.llm_base_url}
+    picks = {s.llm_model: s.llm_base_url} | dict.fromkeys(s.llm_extra_models, s.llm_base_url)
     if s.eval_judge_base_url:
         picks.setdefault(s.eval_judge_model, s.eval_judge_base_url)
     return picks
 
 
 def get_llm() -> ChatOpenAI:
-    """The configured model, or the one this run picked: run_graph passes it as configurable["model"],
-    and LangGraph hands each node the run's config."""
+    """The model the run's config picks for the current node (configurable["models"], node -> model), else for the
+    whole run (configurable["model"]), else the configured one. LangGraph hands each node the run's config and
+    names the node in its metadata."""
     s = get_settings()
-    model = ensure_config().get("configurable", {}).get("model") or s.llm_model
+    config = ensure_config()
+    picks, node = config.get("configurable", {}), config.get("metadata", {}).get("langgraph_node")
+    model = picks.get("models", {}).get(node) or picks.get("model") or s.llm_model
     return _build_llm(models().get(model, s.llm_base_url), model)
 
 
@@ -54,8 +58,8 @@ def _build_llm(base_url: str, model: str) -> ChatOpenAI:
 async def invoke_chain(prompt: ChatPromptTemplate, max_tokens: int | None = None, **kwargs: Any) -> str:
     llm = get_llm()
     # Sent as raw max_tokens: langchain renames the field to max_completion_tokens, which Ollama ignores
-    model = llm if max_tokens is None else llm.bind(extra_body={"max_tokens": max_tokens})
-    return await (prompt | model | StrOutputParser()).ainvoke(kwargs)
+    chat = llm if max_tokens is None else llm.bind(extra_body={"max_tokens": max_tokens})
+    return await (prompt | chat | StrOutputParser()).ainvoke(kwargs)
 
 
 def parse_lines(content: str) -> list[str]:

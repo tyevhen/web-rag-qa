@@ -45,7 +45,12 @@ def _deterministic(results: list[RunResult]) -> dict[str, Any]:
     }
 
 
-async def main(skip_llm: bool, limit: int | None, golden: Path, cache: bool) -> int:
+def _generator(models: dict[str, str]) -> str:
+    """LLM_MODEL, then each --model node override, e.g. "web-rag-llm, reason=web-rag-llm-ft"."""
+    return ", ".join([get_settings().llm_model, *(f"{node}={m}" for node, m in models.items())])
+
+
+async def main(skip_llm: bool, limit: int | None, golden: Path, cache: bool, models: dict[str, str]) -> int:
     rows = load_golden(golden)[:limit]
     if cache:  # cached answers come back instantly and untimed, so the serving numbers cover only uncached calls
         _LLM_CACHE.parent.mkdir(exist_ok=True)
@@ -54,12 +59,12 @@ async def main(skip_llm: bool, limit: int | None, golden: Path, cache: bool) -> 
     try:
         repo = DocumentRepository(pool)
         await check_ready(EmbeddingRepository(pool))  # a half-backfilled encoder would score as bad retrieval
-        results = await run_all(build_graph(get_agent_config(), repo), repo, rows)
+        results = await run_all(build_graph(get_agent_config(), repo), repo, rows, models)
     finally:
         await pool.close()
 
     full: dict[str, Any] = {
-        "meta": report.meta(len(rows), None if skip_llm else judge_model_name(), get_settings().llm_model,
+        "meta": report.meta(len(rows), None if skip_llm else judge_model_name(), _generator(models),
                             get_settings().embedder, golden.name),
         "deterministic": _deterministic(results),
     }
@@ -84,5 +89,8 @@ if __name__ == "__main__":
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--golden", type=Path, default=GOLDEN_PATH)
     parser.add_argument("--no-cache", action="store_true")
+    parser.add_argument("--model", action="append", default=[], metavar="NODE=MODEL",
+                        help="this graph node's model instead of LLM_MODEL, e.g. reason=web-rag-llm-ft; repeatable")
     args = parser.parse_args()
-    sys.exit(asyncio.run(main(args.skip_llm, args.limit, args.golden, not args.no_cache)))
+    models = dict(m.split("=", 1) for m in args.model)
+    sys.exit(asyncio.run(main(args.skip_llm, args.limit, args.golden, not args.no_cache, models)))

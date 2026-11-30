@@ -10,6 +10,7 @@ from dashboard.components.chat_list import PAGE_SIZE, chat_sidebar
 from dashboard.components.conversation import context_chunks
 from dashboard.data.chat import ApiUnavailable, ask, available_models, load_chat, load_chats, score_turn
 from evaluation.judge import judge_model_name
+from settings import get_settings
 
 _SCORE_LABELS = {"faithfulness": "sticks to the sources", "answer_relevancy": "answers the question asked"}
 
@@ -29,7 +30,9 @@ def label(model: str | None) -> str:
         return "—"
     if model == default:
         return f"App · {model}"
-    return f"Judge endpoint · {model}"
+    if model == get_settings().eval_judge_model:
+        return f"Judge endpoint · {model}"
+    return f"Local · {model}"
 
 
 current = st.session_state.setdefault("chat_id", str(uuid.uuid4()))
