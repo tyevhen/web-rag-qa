@@ -68,3 +68,31 @@ ROOT="/Volumes/ADATA SD700/web-rag-tuning"
    For a `fused4` merge, the same with `FROM` changed, as `web-rag-llm-ft4`.
 7. Compare: judged `run_eval` on `golden.jsonl` and `golden_et.jsonl` with `--model reason=web-rag-llm-ft` (the tuned
    model writes only the answers; with `LLM_MODEL` it would also run the policy check and the search queries it wasn't trained on), against the current `web-rag-llm` runs in the dashboard's Compare models page.
+
+## Result of adapter v1 (2026-11-28): not the default
+
+Trained with `colab_sft.py` on 1,312 rows (r 16, alpha 32, all linear layers of all 28 blocks: 40.4M trainable
+parameters). Judged with `--model reason=web-rag-llm-ft` against the base, so retrieval is identical:
+
+| | English | Estonian |
+|---|---|---|
+| Factual correctness | 0.57 → 0.61 | 0.42–0.46 → 0.50 |
+| Off-corpus questions answered | 0.04 → 0 | 0.17 → 0.11 |
+| Faithfulness | 0.80–0.81 → 0.77 | 0.82–0.85 → 0.75 |
+| Answers with a `[n]` marker | 0.90 → 0.79 | 0.96 → 0.86 |
+
+Results files: base `2026-11-28T15-11-59Z` / `2026-11-29T02-22-19Z` (EN), `2026-11-28T15-26-14Z` / `2026-11-29T04-21-24Z` (ET);
+tuned `2026-11-28T18-07-39Z` (EN), `2026-11-29T01-36-59Z` (ET). Tuning every node (`LLM_MODEL`) also hurt retrieval
+through the decomposer (EN hit@6 0.88 → 0.81), hence the answer-only swap.
+
+Reading the answers showed:
+- About half the large faithfulness drops are the judge: a correct refusal scores 0, identical claims score differently.
+- **Estonian negations inverted**: "Looduslik vee tuleb kohe juua" (drink natural water right away) and "anna
+  kannatanule juua" where the passage says "Ära anna" (do not give). 5 of 5 repeats at temperature 0; base 0 of 5.
+  Whether the adapter or the Q4_K_M quantization causes it is untested (needs the unquantized merge).
+- A habitual closing "the passages do not cover …" sentence, sometimes false: `writer.py`'s `_STRICT` asks for it, and
+  most English training answers end with one.
+
+So `web-rag-llm` stays `LLM_MODEL`; `web-rag-llm-ft` is only selectable through `LLM_EXTRA_MODELS`. Before the next
+adapter: an eval check for answers that contradict a "do not" / "Ära …" in their passages, refusals scored apart
+from faithfulness, and the closing sentence dropped from `_STRICT` and the data.
